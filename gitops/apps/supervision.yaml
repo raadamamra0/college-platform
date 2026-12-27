@@ -1,0 +1,30 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: supervision
+  namespace: argocd
+  finalizers: [resources-finalizer.argocd.argoproj.io]
+spec:
+  project: default
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  sources:
+    - repoURL: https://prometheus-community.github.io/helm-charts
+      chart: kube-prometheus-stack
+      targetRevision: 96.10.0
+      helm:
+        releaseName: kps
+        valueFiles: [$depot/gitops/supervision/valeurs.yaml]
+    - repoURL: https://github.com/raadamamra0/college-platform.git
+      targetRevision: main
+      ref: depot
+    - repoURL: https://github.com/raadamamra0/college-platform.git
+      targetRevision: main
+      path: gitops/supervision
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+    syncOptions: [CreateNamespace=true, ServerSideApply=true]
+    retry:
+      limit: 10
+      backoff: {duration: 30s, factor: 2, maxDuration: 5m}

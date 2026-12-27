@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block contenu %}
+<table>
+  <thead><tr><th>Nom</th><th>Prénom</th><th>Classe</th><th>Matière</th><th>Note</th></tr></thead>
+  <tbody>
+  {% for l in lignes %}
+    <tr>{% for v in l %}<td>{{ v }}</td>{% endfor %}</tr>
+  {% endfor %}
+  </tbody>
+</table>
+<form method="post" action="{{ url_for('deconnexion') }}"><button>Se déconnecter</button></form>
+{% endblock %}

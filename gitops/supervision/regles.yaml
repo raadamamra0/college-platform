@@ -1,0 +1,98 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: college
+spec:
+  groups:
+    - name: college-indicateurs
+      rules:
+        - record: college:taux_succes:5m
+          expr: |
+            sum(rate(http_requests_total{namespace="college-prod",status!~"5.."}[5m]))
+            / sum(rate(http_requests_total{namespace="college-prod"}[5m]))
+        - record: college:latence_p95:5m
+          expr: |
+            histogram_quantile(0.95, sum by (le)
+              (rate(http_request_duration_seconds_bucket{namespace="college-prod"}[5m])))
+
+    - name: college-service
+      rules:
+        - alert: PortailIndisponible
+          expr: |
+            kube_deployment_status_replicas_available{
+              namespace="college-prod",deployment="college-app"} == 0
+          for: 1m
+          labels: {severity: critical}
+          annotations:
+            summary: Le portail du collège est indisponible
+            description: Aucune réplique disponible depuis 1 minute.
+        - alert: PortailDegrade
+          expr: |
+            kube_deployment_status_replicas_available{namespace="college-prod",deployment="college-app"}
+            < kube_deployment_spec_replicas{namespace="college-prod",deployment="college-app"}
+          for: 5m
+          labels: {severity: warning}
+          annotations:
+            summary: Le portail fonctionne avec moins de répliques que prévu
+            description: '{{ $value }} réplique(s) disponible(s).'
+        - alert: ErreursPortail
+          expr: 1 - college:taux_succes:5m > 0.05
+          for: 5m
+          labels: {severity: critical}
+          annotations:
+            summary: Plus de 5 % des requêtes échouent
+            description: "Taux d'erreurs : {{ $value | humanizePercentage }}."
+        - alert: LatencePortail
+          expr: college:latence_p95:5m > 0.5
+          for: 10m
+          labels: {severity: warning}
+          annotations:
+            summary: Le portail répond lentement
+            description: '95e centile : {{ $value | humanizeDuration }} (objectif : 500 ms).'
+
+    - name: college-donnees
+      rules:
+        - alert: ClusterPostgresDegrade
+          expr: |
+            (count(cnpg_collector_up{namespace="college-prod"} == 1) or vector(0)) < 3
+          for: 2m
+          labels: {severity: warning}
+          annotations:
+            summary: Le cluster PostgreSQL a perdu une instance
+            description: '{{ $value }} instance(s) active(s) sur 3.'
+        - alert: SauvegardeAncienne
+          expr: |
+            time() - kube_cronjob_status_last_successful_time{namespace="college-prod",cronjob="sauvegarde"} > 93600
+          for: 10m
+          labels: {severity: critical}
+          annotations:
+            summary: Aucune sauvegarde réussie depuis plus de 26 heures
+            description: 'Dernière réussite il y a {{ $value | humanizeDuration }}.'
+
+    - name: college-noeuds
+      rules:
+        - alert: ProcesseurEleve
+          expr: |
+            100 * (1 - avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[5m]))) > 80
+          for: 10m
+          labels: {severity: warning}
+          annotations:
+            summary: 'Processeur chargé sur {{ $labels.instance }}'
+            description: 'Occupation : {{ $value | humanize }} %.'
+        - alert: MemoireElevee
+          expr: |
+            100 * (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) > 85
+          for: 10m
+          labels: {severity: warning}
+          annotations:
+            summary: 'Mémoire presque pleine sur {{ $labels.instance }}'
+            description: 'Occupation : {{ $value | humanize }} %.'
+        - alert: DisquePresquePlein
+          expr: |
+            100 * (1 - node_filesystem_avail_bytes{mountpoint="/",fstype!="tmpfs"}
+              / node_filesystem_size_bytes{mountpoint="/",fstype!="tmpfs"}) > 80
+          for: 10m
+          labels: {severity: warning}
+          annotations:
+            summary: 'Disque presque plein sur {{ $labels.instance }}'
+            description: 'Occupation : {{ $value | humanize }} %.'

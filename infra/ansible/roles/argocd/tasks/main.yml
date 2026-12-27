@@ -1,0 +1,31 @@
+---
+- name: Installer Argo CD avec le contrôleur Helm de K3s
+  ansible.builtin.template:
+    src: argocd.yaml.j2
+    dest: /var/lib/rancher/k3s/server/manifests/argocd.yaml
+    mode: "0600"
+
+- name: Créer les espaces de noms et les secrets
+  ansible.builtin.command:
+    cmd: k3s kubectl apply -f -
+    stdin: "{{ lookup('ansible.builtin.template', 'secrets.yaml.j2') }}"
+  register: argocd_secrets
+  changed_when: "'created' in argocd_secrets.stdout or 'configured' in argocd_secrets.stdout"
+  no_log: true
+
+- name: Attendre les ressources d'Argo CD
+  ansible.builtin.command: >-
+    k3s kubectl wait --for=condition=Established
+    crd/applications.argoproj.io --timeout=10s
+  register: argocd_crd
+  until: argocd_crd.rc == 0
+  retries: 30
+  delay: 10
+  changed_when: false
+
+- name: Confier le dépôt Git à Argo CD
+  ansible.builtin.command:
+    cmd: k3s kubectl apply -f -
+    stdin: "{{ lookup('ansible.builtin.template', 'racine.yaml.j2') }}"
+  register: argocd_racine
+  changed_when: "'unchanged' not in argocd_racine.stdout"

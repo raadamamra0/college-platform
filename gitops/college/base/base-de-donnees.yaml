@@ -1,0 +1,34 @@
+# Cluster PostgreSQL : 1 primaire + 2 répliques, bascule automatique
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: college-db
+spec:
+  instances: 3
+  imageName: ghcr.io/cloudnative-pg/postgresql:19.0-minimal-trixie
+  bootstrap:
+    initdb:
+      database: college
+      owner: college
+  storage:
+    size: 2Gi
+    storageClass: local-path
+  affinity:
+    enablePodAntiAffinity: true
+    podAntiAffinityType: required # jamais deux instances sur le même nœud
+    topologyKey: kubernetes.io/hostname
+    tolerations:
+      - {key: node.kubernetes.io/unreachable, operator: Exists, effect: NoExecute, tolerationSeconds: 30}
+  resources:
+    requests: {cpu: 100m, memory: 192Mi}
+    limits: {memory: 512Mi}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: college-db
+spec:
+  selector:
+    matchLabels: {cnpg.io/cluster: college-db}
+  podMetricsEndpoints:
+    - port: metrics

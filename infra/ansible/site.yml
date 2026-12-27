@@ -1,0 +1,32 @@
+---
+- name: Préparer et durcir les nœuds
+  hosts: cluster
+  become: true
+  roles:
+    - role: base
+      tags: [base]
+    - role: durcissement
+      tags: [durcissement]
+
+- name: Préparer l'export NFS des sauvegardes
+  hosts: hyperviseur
+  roles:
+    - role: sauvegarde_nfs
+      tags: [nfs]
+
+- name: Former le cluster Kubernetes, un nœud à la fois
+  hosts: cluster
+  become: true
+  serial: 1
+  vars_files: [secrets.yml]
+  roles:
+    - role: k3s
+      tags: [k3s]
+
+- name: Installer Argo CD, puis lui confier le dépôt Git
+  hosts: cluster[0]
+  become: true
+  vars_files: [secrets.yml]
+  roles:
+    - role: argocd
+      tags: [argocd]

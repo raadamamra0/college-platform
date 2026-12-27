@@ -1,0 +1,46 @@
+---
+# Mise à jour des nœuds, un par un, sans interrompre le service
+- name: Mettre à jour les nœuds
+  hosts: cluster
+  become: true
+  serial: 1
+  tasks:
+    - name: Vider le nœud de ses pods
+      ansible.builtin.command: >-
+        k3s kubectl drain {{ inventory_hostname }}
+        --ignore-daemonsets --delete-emptydir-data --timeout=300s
+      changed_when: true
+
+    - name: Appliquer les mises à jour
+      ansible.builtin.apt:
+        upgrade: dist
+        update_cache: true
+
+    - name: Vérifier si un redémarrage est nécessaire
+      ansible.builtin.stat:
+        path: /var/run/reboot-required
+      register: redemarrage
+
+    - name: Redémarrer
+      ansible.builtin.reboot:
+      when: redemarrage.stat.exists
+
+    - name: Attendre que le nœud soit prêt
+      ansible.builtin.command: >-
+        k3s kubectl wait --for=condition=Ready
+        node/{{ inventory_hostname }} --timeout=10s
+      register: attente
+      until: attente.rc == 0
+      retries: 30
+      delay: 10
+      changed_when: false
+
+    - name: Remettre le nœud en service
+      ansible.builtin.command: k3s kubectl uncordon {{ inventory_hostname }}
+      changed_when: true
+
+    - name: Attendre le retour des trois instances PostgreSQL
+      ansible.builtin.command: >-
+        k3s kubectl -n college-prod wait cluster/college-db
+        --for=jsonpath='{.status.readyInstances}'=3 --timeout=600s
+      changed_when: false

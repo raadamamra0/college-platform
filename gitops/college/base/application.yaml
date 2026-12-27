@@ -1,0 +1,118 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: college-app
+  labels: {app: college-app}
+spec:
+  replicas: 3
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels: {app: college-app}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: {maxUnavailable: 0, maxSurge: 1}
+  template:
+    metadata:
+      labels: {app: college-app}
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 40
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: {type: RuntimeDefault}
+      # Une réplique par nœud : la perte d'un nœud n'arrête pas le service
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: {app: college-app}
+      # Déplace les pods 30 s après la perte d'un nœud (300 s par défaut)
+      tolerations:
+        - key: node.kubernetes.io/unreachable
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
+        - key: node.kubernetes.io/not-ready
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
+      initContainers:
+        - name: init-db
+          image: college-app
+          command: [python, init_db.py]
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef: {name: college-db-app, key: uri}
+            - name: DEMO_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: college-app, key: DEMO_PASSWORD}
+          securityContext: &durci
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources: &ressources
+            requests: {cpu: 50m, memory: 96Mi}
+            limits: {memory: 256Mi}
+      containers:
+        - name: app
+          image: college-app
+          ports:
+            - {name: http, containerPort: 8000}
+            - {name: metrics, containerPort: 9000}
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef: {name: college-db-app, key: uri}
+            - name: SECRET_KEY
+              valueFrom:
+                secretKeyRef: {name: college-app, key: SECRET_KEY}
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 10
+          readinessProbe:
+            httpGet: {path: /readyz, port: http}
+            periodSeconds: 5
+            timeoutSeconds: 4
+          lifecycle:
+            preStop:
+              sleep: {seconds: 5}
+          securityContext: *durci
+          resources: *ressources
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: college-app
+  labels: {app: college-app}
+spec:
+  selector: {app: college-app}
+  ports:
+    - {name: http, port: 80, targetPort: http}
+    - {name: metrics, port: 9000, targetPort: metrics}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: college-app
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels: {app: college-app}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: college-app
+spec:
+  selector:
+    matchLabels: {app: college-app}
+  endpoints:
+    - {port: metrics, interval: 15s}

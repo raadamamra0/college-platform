@@ -1,0 +1,2 @@
+{{ sauvegarde_dossier }} {% for h in groups['cluster'] %}{{ hostvars[h].ansible_host }}(rw,sync,no_subtree_check,root_squash) {% endfor %}
+

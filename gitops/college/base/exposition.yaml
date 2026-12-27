@@ -1,0 +1,75 @@
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: portail
+spec:
+  secretName: portail-tls
+  dnsNames: [college.lan]
+  issuerRef: {kind: ClusterIssuer, name: autorite-college}
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: entetes
+spec:
+  headers:
+    stsSeconds: 31536000
+    contentTypeNosniff: true
+    frameDeny: true
+    referrerPolicy: same-origin
+    contentSecurityPolicy: "default-src 'self'; frame-ancestors 'none'"
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: limite
+spec:
+  rateLimit: {average: 50, burst: 100}
+---
+# Si un pod ne répond plus (nœud perdu), Traefik abandonne après 500 ms
+# et présente la requête à une autre réplique.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: reessai
+spec:
+  retry: {attempts: 3, initialInterval: 100ms}
+---
+apiVersion: traefik.io/v1alpha1
+kind: ServersTransport
+metadata:
+  name: rapide
+spec:
+  forwardingTimeouts: {dialTimeout: 500ms}
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: vers-https
+spec:
+  redirectScheme: {scheme: https, permanent: true}
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: portail
+spec:
+  entryPoints: [websecure]
+  routes:
+    - kind: Rule
+      match: Host(`college.lan`)
+      middlewares: [{name: entetes}, {name: limite}, {name: reessai}]
+      services: [{name: college-app, port: 80, serversTransport: rapide}]
+  tls: {secretName: portail-tls}
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: portail-http
+spec:
+  entryPoints: [web]
+  routes:
+    - kind: Rule
+      match: Host(`college.lan`)
+      middlewares: [{name: vers-https}]
+      services: [{name: college-app, port: 80}]

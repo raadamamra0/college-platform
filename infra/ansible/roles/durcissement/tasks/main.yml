@@ -1,0 +1,68 @@
+---
+- name: Durcir SSH (fichier lu en premier, donc prioritaire)
+  ansible.builtin.copy:
+    dest: /etc/ssh/sshd_config.d/00-durcissement.conf
+    mode: "0644"
+    content: |
+      PasswordAuthentication no
+      KbdInteractiveAuthentication no
+      PermitRootLogin no
+      AllowUsers devops
+      MaxAuthTries 3
+      X11Forwarding no
+  notify: Recharger SSH
+
+- name: Valider la configuration SSH avant de la recharger
+  ansible.builtin.command: sshd -t
+  changed_when: false
+
+- name: Configurer Fail2ban
+  ansible.builtin.copy:
+    dest: /etc/fail2ban/jail.local
+    mode: "0644"
+    content: |
+      [sshd]
+      enabled = true
+      backend = systemd
+      maxretry = 5
+      findtime = 10m
+      bantime = 1h
+  notify: Redémarrer Fail2ban
+
+- name: Autoriser l'administration depuis le réseau d'administration
+  community.general.ufw:
+    rule: allow
+    src: "{{ reseau_admin }}"
+    port: "{{ item }}"
+    proto: tcp
+  loop: ["22", "6443"]
+
+- name: Publier le portail
+  community.general.ufw:
+    rule: allow
+    port: "{{ item }}"
+    proto: tcp
+  loop: ["80", "443"]
+
+- name: Autoriser les échanges entre les nœuds du cluster
+  community.general.ufw:
+    rule: allow
+    src: "{{ hostvars[item].ansible_host }}"
+  loop: "{{ groups['cluster'] }}"
+
+- name: Autoriser le trafic des pods et des services
+  community.general.ufw:
+    rule: allow
+    src: "{{ item }}"
+  loop: ["{{ reseau_pods }}", "{{ reseau_services }}"]
+
+- name: Laisser Kubernetes router le trafic des pods
+  community.general.ufw:
+    direction: routed
+    default: allow
+
+- name: Refuser le reste et activer le pare-feu
+  community.general.ufw:
+    direction: incoming
+    default: deny
+    state: enabled

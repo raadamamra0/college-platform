@@ -1,0 +1,21 @@
+---
+- name: Installer le serveur NFS
+  ansible.builtin.apt:
+    name: nfs-kernel-server
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Créer le dossier des sauvegardes (UID 26 = postgres dans le conteneur)
+  ansible.builtin.file:
+    path: "{{ sauvegarde_dossier }}"
+    state: directory
+    owner: "26"
+    group: "26"
+    mode: "0700"
+
+- name: Exporter le dossier aux seuls nœuds du cluster
+  ansible.builtin.template:
+    src: exports.j2
+    dest: /etc/exports.d/college.exports
+    mode: "0644"
+  notify: Recharger les exports

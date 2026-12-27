@@ -1,0 +1,9 @@
+# État et caches
+.terraform/
+*.tfstate*
+infra/ansible/inventaire.yml
+__pycache__/
+.pytest_cache/
+# Jamais en clair
+*.kubeconfig
+infra/ansible/secrets.yml.clair

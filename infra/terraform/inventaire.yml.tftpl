@@ -1,0 +1,18 @@
+# Fichier généré par Terraform : ne pas modifier à la main
+all:
+  children:
+    cluster:
+      vars:
+        ansible_user: devops
+        ansible_ssh_private_key_file: ~/.ssh/college
+      hosts:
+%{ for nom, n in noeuds ~}
+        ${nom}:
+          ansible_host: ${n.ip}
+%{ endfor ~}
+    hyperviseur:
+      hosts:
+        pve:
+          ansible_host: ${pve_ip}
+          ansible_user: root
+          ansible_ssh_private_key_file: ~/.ssh/college

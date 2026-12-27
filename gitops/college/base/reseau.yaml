@@ -1,0 +1,54 @@
+# Tout trafic entrant est refusé, puis chaque flux utile est ouvert
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: refus-par-defaut
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: vers-application
+spec:
+  podSelector:
+    matchLabels: {app: college-app}
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: kube-system}
+          podSelector:
+            matchLabels: {app.kubernetes.io/name: traefik}
+      ports: [{port: 8000}]
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: monitoring}
+      ports: [{port: 9000}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: vers-postgresql
+spec:
+  podSelector:
+    matchLabels: {cnpg.io/cluster: college-db}
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {app: college-app}
+        - podSelector:
+            matchLabels: {app: sauvegarde}
+      ports: [{port: 5432}]
+    - from: # réplication entre instances
+        - podSelector:
+            matchLabels: {cnpg.io/cluster: college-db}
+      ports: [{port: 5432}, {port: 8000}]
+    - from: # opérateur CloudNativePG
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: cnpg-system}
+      ports: [{port: 5432}, {port: 8000}]
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: monitoring}
+      ports: [{port: 9187}]

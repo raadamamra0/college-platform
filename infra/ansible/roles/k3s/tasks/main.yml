@@ -1,0 +1,80 @@
+---
+- name: Créer les dossiers de K3s
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0700"
+  loop:
+    - /etc/rancher/k3s
+    - /var/lib/rancher/k3s/server/manifests
+
+- name: Déposer la configuration du nœud
+  ansible.builtin.template:
+    src: config.yaml.j2
+    dest: /etc/rancher/k3s/config.yaml
+    mode: "0600"
+  register: k3s_config
+
+- name: Déposer kube-vip et le réglage de Traefik
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/var/lib/rancher/k3s/server/manifests/{{ item }}"
+    mode: "0600"
+  loop: [kube-vip.yaml, traefik-config.yaml]
+  when: inventory_hostname == k3s_noeud_initial
+
+- name: Lire la version de K3s installée
+  ansible.builtin.command: k3s --version
+  register: k3s_presente
+  failed_when: false
+  changed_when: false
+
+- name: Télécharger le script d'installation officiel
+  ansible.builtin.get_url:
+    url: https://get.k3s.io
+    dest: /usr/local/sbin/installer-k3s.sh
+    mode: "0700"
+  when: k3s_version not in k3s_presente.stdout
+
+- name: Installer K3s dans la version épinglée
+  ansible.builtin.command: /usr/local/sbin/installer-k3s.sh
+  environment:
+    INSTALL_K3S_VERSION: "{{ k3s_version }}"
+    INSTALL_K3S_EXEC: server
+  when: k3s_version not in k3s_presente.stdout
+  changed_when: true
+
+- name: Redémarrer K3s si sa configuration a changé
+  ansible.builtin.systemd_service:
+    name: k3s
+    state: restarted
+  when:
+    - k3s_config is changed
+    - k3s_version in k3s_presente.stdout
+
+- name: Attendre que le nœud soit prêt
+  ansible.builtin.command: >-
+    k3s kubectl wait --for=condition=Ready
+    node/{{ inventory_hostname }} --timeout=10s
+  register: k3s_attente
+  until: k3s_attente.rc == 0
+  retries: 30
+  delay: 10
+  changed_when: false
+
+- name: Récupérer l'accès d'administration
+  ansible.builtin.fetch:
+    src: /etc/rancher/k3s/k3s.yaml
+    dest: ~/.kube/college.yaml
+    flat: true
+  when: inventory_hostname == k3s_noeud_initial
+
+- name: Faire pointer l'accès vers l'adresse virtuelle
+  ansible.builtin.replace:
+    path: ~/.kube/college.yaml
+    regexp: 'https://127\.0\.0\.1:6443'
+    replace: "https://{{ vip_api }}:6443"
+    mode: "0600"
+  delegate_to: localhost
+  become: false
+  when: inventory_hostname == k3s_noeud_initial

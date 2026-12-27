@@ -1,0 +1,17 @@
+# Application racine : elle déploie toutes celles de gitops/apps
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: racine
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: {{ depot_git }}
+    targetRevision: main
+    path: gitops/apps
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}

@@ -1,0 +1,20 @@
+# Réglage du Traefik livré avec K3s
+apiVersion: helm.cattle.io/v1
+kind: HelmChartConfig
+metadata:
+  name: traefik
+  namespace: kube-system
+spec:
+  valuesContent: |-
+    deployment:
+      replicas: 2
+    topologySpreadConstraints: # une réplique par nœud
+      - maxSkew: 1
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: ScheduleAnyway
+        labelSelector:
+          matchLabels:
+            app.kubernetes.io/name: traefik
+    service:
+      annotations:
+        kube-vip.io/loadbalancerIPs: "{{ vip_web }}"

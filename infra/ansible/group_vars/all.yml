@@ -1,0 +1,21 @@
+---
+# Réseau
+reseau_admin: 192.168.20.0/24   # seul réseau autorisé en SSH et sur l'API
+vip_api: 192.168.20.10          # adresse virtuelle de l'API Kubernetes
+vip_web: 192.168.20.20          # adresse virtuelle du portail (Traefik)
+reseau_pods: 10.42.0.0/16
+reseau_services: 10.43.0.0/16
+
+# Versions épinglées
+k3s_version: v1.37.4+k3s1
+kube_vip_version: v1.3.3
+argocd_chart_version: 10.20.14
+
+# Nœud qui initialise le cluster (les autres le rejoignent)
+k3s_noeud_initial: k3s-1
+
+# Dépôt lu par Argo CD
+depot_git: https://github.com/raadamamra0/college-platform.git
+
+# Export NFS des sauvegardes, porté par l'hyperviseur (hors du cluster)
+sauvegarde_dossier: /srv/sauvegardes-college

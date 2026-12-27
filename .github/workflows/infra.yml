@@ -1,0 +1,35 @@
+name: Infrastructure
+on:
+  push:
+    branches: [main]
+    paths: [infra/**, gitops/**, .github/workflows/infra.yml]
+  pull_request:
+    paths: [infra/**, gitops/**]
+
+permissions:
+  contents: read
+
+jobs:
+  controles:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+      - name: Terraform
+        working-directory: infra/terraform
+        run: |
+          terraform fmt -check
+          terraform init -backend=false
+          terraform validate
+      - name: Ansible
+        working-directory: infra/ansible
+        run: |
+          pip install ansible ansible-lint
+          echo controle-ci > ~/.college-vault
+          cp secrets.exemple.yml secrets.yml # contrôle de syntaxe, sans les vrais secrets
+          ansible-lint --offline site.yml maj.yml
+      - name: Manifestes Kubernetes
+        run: |
+          for dossier in gitops/college/overlays/* gitops/supervision; do
+            kubectl kustomize "$dossier" > /dev/null
+          done

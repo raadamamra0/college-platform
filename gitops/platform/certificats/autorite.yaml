@@ -1,0 +1,33 @@
+# Autorité de certification interne : une racine auto-signée,
+# puis un émetteur qui signe les certificats des sites.
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: racine-auto-signee
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: autorite-college
+  namespace: cert-manager
+spec:
+  isCA: true
+  commonName: Autorité du collège
+  secretName: autorite-college
+  duration: 43800h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  issuerRef:
+    kind: ClusterIssuer
+    name: racine-auto-signee
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: autorite-college
+spec:
+  ca:
+    secretName: autorite-college

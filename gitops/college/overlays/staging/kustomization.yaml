@@ -1,0 +1,24 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: college-staging
+resources:
+  - espace-de-noms.yaml
+  - ../../base
+images:
+  - name: college-app
+    newName: ghcr.io/raadamamra0/college-app
+    newTag: a-definir
+# Mêmes manifestes que la production ; seuls la taille et le nom changent
+patches:
+  - target: {kind: Deployment, name: college-app}
+    patch: |
+      - {op: replace, path: /spec/replicas, value: 1}
+  - target: {kind: Cluster, name: college-db}
+    patch: |
+      - {op: replace, path: /spec/instances, value: 1}
+  - target: {kind: Certificate, name: portail}
+    patch: |
+      - {op: replace, path: /spec/dnsNames/0, value: staging.college.lan}
+  - target: {kind: IngressRoute}
+    patch: |
+      - {op: replace, path: /spec/routes/0/match, value: "Host(`staging.college.lan`)"}

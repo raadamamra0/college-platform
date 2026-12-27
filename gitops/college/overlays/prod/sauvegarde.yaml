@@ -1,0 +1,119 @@
+# Volume NFS porté par l'hyperviseur : les archives survivent au cluster
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: sauvegardes-college
+spec:
+  capacity: {storage: 5Gi}
+  accessModes: [ReadWriteMany]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  mountOptions: [nfsvers=4.2, hard]
+  nfs:
+    server: 192.168.20.5
+    path: /srv/sauvegardes-college
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: sauvegardes
+spec:
+  accessModes: [ReadWriteMany]
+  storageClassName: ""
+  volumeName: sauvegardes-college
+  resources:
+    requests: {storage: 5Gi}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: sauvegarde
+spec:
+  schedule: "0 2 * * *"
+  timeZone: Europe/Paris
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      template:
+        metadata:
+          labels: {app: sauvegarde}
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 26
+            runAsGroup: 26
+            fsGroup: 26
+            seccompProfile: {type: RuntimeDefault}
+          containers:
+            - name: pg-dump
+              image: ghcr.io/cloudnative-pg/postgresql:19.0-minimal-trixie
+              command: [bash, /scripts/sauvegarder.sh]
+              env:
+                - name: DATABASE_URL
+                  valueFrom:
+                    secretKeyRef: {name: college-db-app, key: uri}
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: {drop: [ALL]}
+              resources:
+                requests: {cpu: 50m, memory: 128Mi}
+                limits: {memory: 512Mi}
+              volumeMounts:
+                - {name: scripts, mountPath: /scripts}
+                - {name: sauvegardes, mountPath: /sauvegardes}
+          volumes:
+            - name: scripts
+              configMap: {name: scripts-sauvegarde}
+            - name: sauvegardes
+              persistentVolumeClaim: {claimName: sauvegardes}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: verification-restauration
+spec:
+  schedule: "0 4 * * 0"
+  timeZone: Europe/Paris
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      template:
+        metadata:
+          labels: {app: verification-restauration}
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 26
+            runAsGroup: 26
+            fsGroup: 26
+            seccompProfile: {type: RuntimeDefault}
+          containers:
+            - name: restauration
+              image: ghcr.io/cloudnative-pg/postgresql:19.0-minimal-trixie
+              command: [bash, /scripts/verifier-restauration.sh]
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: {drop: [ALL]}
+              resources:
+                requests: {cpu: 50m, memory: 128Mi}
+                limits: {memory: 512Mi}
+              volumeMounts:
+                - {name: scripts, mountPath: /scripts}
+                - {name: sauvegardes, mountPath: /sauvegardes, readOnly: true}
+                - {name: travail, mountPath: /travail}
+                - {name: travail, mountPath: /tmp, subPath: tmp}
+          volumes:
+            - name: scripts
+              configMap: {name: scripts-sauvegarde}
+            - name: sauvegardes
+              persistentVolumeClaim: {claimName: sauvegardes}
+            - name: travail
+              emptyDir: {}

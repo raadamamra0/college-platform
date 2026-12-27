@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block contenu %}
+<form method="post">
+  {% if erreur %}<p class="erreur" role="alert">{{ erreur }}</p>{% endif %}
+  <label>Identifiant <input name="identifiant" autocomplete="username" required></label>
+  <label>Mot de passe <input name="mot_de_passe" type="password" autocomplete="current-password" required></label>
+  <button>Se connecter</button>
+</form>
+{% endblock %}

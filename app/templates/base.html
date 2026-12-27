@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Portail du collège</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <main>
+    <h1>Portail du collège</h1>
+    {% block contenu %}{% endblock %}
+  </main>
+  <footer>Version {{ version[:7] }}, servie par {{ pod }}</footer>
+</body>
+</html>

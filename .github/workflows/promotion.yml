@@ -1,0 +1,25 @@
+name: Mise en production
+on:
+  workflow_dispatch: # déclenchée à la main, après validation en pré-production
+
+permissions:
+  contents: write
+
+jobs:
+  promouvoir:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+      - name: Copier la version de pré-production vers la production
+        run: |
+          version=$(sed -n 's/.*newTag: //p' gitops/college/overlays/staging/kustomization.yaml)
+          test "$version" != "a-definir"
+          sed -i "s|newTag:.*|newTag: $version|" gitops/college/overlays/prod/kustomization.yaml
+          git diff --quiet && { echo "La production a déjà cette version."; exit 0; }
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "prod: version ${version::7}, validée par $GITHUB_ACTOR"
+          git push
