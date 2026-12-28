@@ -17,8 +17,10 @@ defaultRules:
     kubeSchedulerAlerting: false
     kubeSchedulerRecording: false
     windows: false
+# Argo CD ignore les objets Endpoints du chart : etcd est déclaré
+# plus bas, dans additionalScrapeConfigs, comme une cible fixe.
 kubeEtcd:
-  endpoints: [192.168.20.11, 192.168.20.12, 192.168.20.13]
+  serviceMonitor: {enabled: false}
 
 # Règles déjà contrôlées avant fusion : pas de webhook d'admission à maintenir
 prometheusOperator:
@@ -29,6 +31,13 @@ prometheus:
   prometheusSpec:
     retention: 7d
     scrapeInterval: 15s
+    additionalScrapeConfigs:
+      - job_name: kube-etcd
+        static_configs:
+          - targets:
+              - 192.168.20.11:2381
+              - 192.168.20.12:2381
+              - 192.168.20.13:2381
     # Prendre en compte les moniteurs et règles de tous les espaces de noms
     serviceMonitorSelectorNilUsesHelmValues: false
     podMonitorSelectorNilUsesHelmValues: false
