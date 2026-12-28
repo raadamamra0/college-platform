@@ -8,7 +8,7 @@ resources:
 images:
   - name: college-app
     newName: ghcr.io/raadamamra0/college-app
-    newTag: a-definir
+    newTag: 70b7e12f2757c457957e7f4aa502e75f0fac0fd2
 configMapGenerator:
   - name: scripts-sauvegarde
     files: [sauvegarder.sh, verifier-restauration.sh]
