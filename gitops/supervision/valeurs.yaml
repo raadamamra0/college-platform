@@ -20,6 +20,7 @@ defaultRules:
 # Argo CD ignore les objets Endpoints du chart : etcd est déclaré
 # plus bas, dans additionalScrapeConfigs, comme une cible fixe.
 kubeEtcd:
+  service: {enabled: false}
   serviceMonitor: {enabled: false}
 
 # Règles déjà contrôlées avant fusion : pas de webhook d'admission à maintenir
