@@ -13,6 +13,12 @@
     group: "26"
     mode: "0700"
 
+- name: Créer le dossier des exports complémentaires
+  ansible.builtin.file:
+    path: /etc/exports.d
+    state: directory
+    mode: "0755"
+
 - name: Exporter le dossier aux seuls nœuds du cluster
   ansible.builtin.template:
     src: exports.j2
