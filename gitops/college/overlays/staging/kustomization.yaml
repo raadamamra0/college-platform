@@ -7,7 +7,7 @@ resources:
 images:
   - name: college-app
     newName: ghcr.io/raadamamra0/college-app
-    newTag: 70b7e12f2757c457957e7f4aa502e75f0fac0fd2
+    newTag: 597987528bc487d4d252eaee5290956cc30de73b
 # Mêmes manifestes que la production ; seuls la taille et le nom changent
 patches:
   - target: {kind: Deployment, name: college-app}
