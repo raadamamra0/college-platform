@@ -26,6 +26,7 @@ spec:
         - maxSkew: 1
           topologyKey: kubernetes.io/hostname
           whenUnsatisfiable: ScheduleAnyway
+          matchLabelKeys: [pod-template-hash]
           labelSelector:
             matchLabels: {app: college-app}
       # Déplace les pods 30 s après la perte d'un nœud (300 s par défaut)
